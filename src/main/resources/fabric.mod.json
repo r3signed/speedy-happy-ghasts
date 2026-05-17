@@ -1,0 +1,31 @@
+{
+	"schemaVersion": 1,
+	"id": "speedy-happy-ghasts",
+	"version": "${version}",
+	"name": "Speedy Happy Ghasts",
+	"description": "Allows you to speed up your happy ghasts with the power of cake and warped-fungus.",
+	"authors": [
+		"r3signed"
+	],
+	"contact": {
+		"homepage": "https://fabricmc.net/",
+		"sources": "https://github.com/FabricMC/fabric-example-mod"
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/speedy-happy-ghasts/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"net.r3signed.fabric.ghasts.SpeedyHappyGhasts"
+		]
+	},
+	"mixins": [
+      "speedy-happy-ghasts.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.19.2",
+		"minecraft": "~26.1.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

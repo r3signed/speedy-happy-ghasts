@@ -1,0 +1,15 @@
+{
+	"required": true,
+	"package": "net.r3signed.fabric.ghasts.mixins",
+	"compatibilityLevel": "JAVA_25",
+	"server": [
+		"HappyGhastMixin",
+		"InventoryMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}
