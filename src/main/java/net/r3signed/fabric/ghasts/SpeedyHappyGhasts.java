@@ -46,6 +46,10 @@ public class SpeedyHappyGhasts implements ModInitializer {
 				boolean success = ((HappyGhastExt) ghast).feedCake();
 				if (success && !player.isCreative()) {
 					itemStack.shrink(1);
+				} else {
+					player.sendOverlayMessage(Component.literal(
+							"§cYour Happy Ghast has already been fed enough cake!"
+					));
 				}
 				return InteractionResult.SUCCESS;
 			}
