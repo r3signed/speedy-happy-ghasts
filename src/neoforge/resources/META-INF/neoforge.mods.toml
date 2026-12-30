@@ -1,0 +1,20 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "CC0-1.0"
+
+[[mods]]
+modId = "speedy_happy_ghasts"
+version = "${version}"
+displayName = "Speedy Happy Ghasts"
+authors = "r3signed"
+description = "Allows you to speed up your happy ghasts with the power of cake and warped-fungus."
+
+[[mixins]]
+config = "speedy-happy-ghasts.mixins.json"
+
+[[dependencies.speedy_happy_ghasts]]
+modId = "minecraft"
+type = "required"
+versionRange = "${mc}"
+ordering = "NONE"
+side = "BOTH"

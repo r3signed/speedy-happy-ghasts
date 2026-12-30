@@ -1,45 +1,43 @@
-package net.r3signed.fabric.ghasts.mixins;
+package net.r3signed.ghasts.mixins;
 
-import com.mojang.serialization.Codec;
-import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
-import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.Entity;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
-import net.r3signed.fabric.ghasts.SpeedyHappyGhasts;
-import net.r3signed.fabric.ghasts.mc.extensions.HappyGhastExt;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.r3signed.ghasts.GhastActions;
+import net.r3signed.ghasts.SpeedyHappyGhasts;
+import net.r3signed.ghasts.mc.extensions.HappyGhastExt;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(HappyGhast.class)
 public class HappyGhastMixin implements HappyGhastExt {
     @Unique
     private HappyGhast SELF;
     @Unique
-    private static final AttachmentType<Integer> NBT_CAKES = AttachmentRegistry.createPersistent(
-            Identifier.fromNamespaceAndPath(SpeedyHappyGhasts.MOD_ID, "cakes"),
-            Codec.INT
-    );
+    private int speedyGhasts$cakes;
     @Unique
-    private static final AttachmentType<Integer> NBT_SPEED_TIER = AttachmentRegistry.createPersistent(
-            Identifier.fromNamespaceAndPath(SpeedyHappyGhasts.MOD_ID, "speed_tier"),
-            Codec.INT
-    );
+    private int speedyGhasts$speedTier;
     @Unique
     private static final Identifier MODIFIER_ID = Identifier.fromNamespaceAndPath(SpeedyHappyGhasts.MOD_ID, "flying_speed");
     @Unique
@@ -54,18 +52,39 @@ public class HappyGhastMixin implements HappyGhastExt {
             { 1.50F, 2.30F, 3.00F },
     };
 
-    /**
-     * Removes speed on entity load, if applicable.
-     */
     @Inject(
             method = "<init>",
             at = @At("TAIL")
     )
     private void speedyHappyGhasts$afterInit(EntityType<? extends HappyGhast> type, Level level, CallbackInfo ci) {
         SELF = (HappyGhast) (Object) this;
-        if (!SELF.isVehicle() || !(SELF.getControllingPassenger() instanceof Player)) {
+    }
+
+    /**
+     * Resets the speed whenever nobody holding a Warped Fungus on a Stick is
+     * driving. Covers dismounting, switching, dropping or moving the stick,
+     * and stale speed loaded from disk.
+     */
+    @Inject(
+            method = "tick",
+            at = @At("TAIL")
+    )
+    private void speedyHappyGhasts$onTick(CallbackInfo ci) {
+        if (!SELF.level().isClientSide() && getSpeedTier() > 0 && !isDrivenWithStick()) {
             removeSpeed();
         }
+    }
+
+    /**
+     * Uses the first passenger instead of getControllingPassenger(), which is
+     * null for a few ticks after any passenger dismounts.
+     */
+    @Unique
+    private boolean isDrivenWithStick() {
+        return SELF.isWearingBodyArmor()
+                && SELF.getFirstPassenger() instanceof Player player
+                && (player.getMainHandItem().is(Items.WARPED_FUNGUS_ON_A_STICK)
+                || player.getOffhandItem().is(Items.WARPED_FUNGUS_ON_A_STICK));
     }
 
     /**
@@ -73,11 +92,7 @@ public class HappyGhastMixin implements HappyGhastExt {
      */
     @Unique
     private void applySpeed() {
-        if (
-                !(SELF.getControllingPassenger() instanceof Player player)
-                || (!player.getMainHandItem().is(Items.WARPED_FUNGUS_ON_A_STICK)
-                && !player.getOffhandItem().is(Items.WARPED_FUNGUS_ON_A_STICK))
-        ) {
+        if (!isDrivenWithStick()) {
             return;
         }
 
@@ -87,22 +102,34 @@ public class HappyGhastMixin implements HappyGhastExt {
         }
 
         flySpeed.removeModifier(MODIFIER_ID);
-        float multiplier = getSpeedMultiplier();
-        float delta = multiplier - 1.0F;
+        // Vanilla applies FLYING_SPEED twice for ridden ghasts (getRiddenInput and
+        // travel), so speed grows with its square.
+        double delta = Math.sqrt(getSpeedMultiplier()) - 1.0;
         AttributeModifier modifier = new AttributeModifier(MODIFIER_ID, delta, AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
         flySpeed.addPermanentModifier(modifier);
     }
 
+    @Unique
+    private static SoundEvent speedChangeSound() {
+        // Looked up by ID because the SoundEvents field changed type in 26.4
+        return BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace("entity.breeze.wind_burst"));
+    }
+
     @Override
     public void cycleSpeed() {
+        int cakes = getCakesFed();
+        if (cakes <= 0) {
+            return;
+        }
+
         int tier = getSpeedTier() + 1;
-        int maxTier = SPEED_TIERS[getCakesFed() - 1].length;
+        int maxTier = SPEED_TIERS[cakes - 1].length;
 
         if (tier > maxTier) {
             tier = 0;
         }
 
-        SELF.setAttached(NBT_SPEED_TIER, tier);
+        speedyGhasts$speedTier = tier;
 
         if (SELF.level() instanceof ServerLevel level) {
             double x = SELF.getX();
@@ -123,7 +150,7 @@ public class HappyGhastMixin implements HappyGhastExt {
                 level.playSound(
                         null,
                         SELF.blockPosition(),
-                        SoundEvents.BREEZE_WIND_CHARGE_BURST.value(),
+                        speedChangeSound(),
                         SoundSource.NEUTRAL,
                         0.5F,
                         0.3F
@@ -142,7 +169,7 @@ public class HappyGhastMixin implements HappyGhastExt {
                 level.playSound(
                         null,
                         SELF.blockPosition(),
-                        SoundEvents.BREEZE_WIND_CHARGE_BURST.value(),
+                        speedChangeSound(),
                         SoundSource.NEUTRAL,
                         0.5F,
                         1.3F
@@ -161,14 +188,14 @@ public class HappyGhastMixin implements HappyGhastExt {
         }
 
         flySpeed.removeModifier(MODIFIER_ID);
-        SELF.setAttached(NBT_SPEED_TIER, 0);
+        speedyGhasts$speedTier = 0;
     }
 
     @Override
     public boolean feedCake() {
         int currentCakes = getCakesFed();
         if (currentCakes < SPEED_TIERS.length) {
-            SELF.setAttached(NBT_CAKES, currentCakes + 1);
+            speedyGhasts$cakes = currentCakes + 1;
 
             double x = SELF.getX();
             double y = SELF.getY() + SELF.getBbHeight() / 2.0;
@@ -202,32 +229,14 @@ public class HappyGhastMixin implements HappyGhastExt {
         return false;
     }
 
-    /**
-     * Removes any flight speed from the Happy Ghast when the controlling entity
-     * is no longer a player.
-     */
-    @Inject(
-            method = "removePassenger",
-            at = @At("TAIL")
-    )
-    private void speedyHappyGhasts$onRemovePassenger(Entity passenger, CallbackInfo ci) {
-        if (
-                !SELF.isVehicle()
-                || !(SELF.getControllingPassenger() instanceof Player player)
-                || (!player.getMainHandItem().is(Items.WARPED_FUNGUS_ON_A_STICK) && !player.getMainHandItem().is(Items.WARPED_FUNGUS_ON_A_STICK))
-        ) {
-            removeSpeed();
-        }
-    }
-
     @Override
     public int getCakesFed() {
-        return SELF.getAttachedOrElse(NBT_CAKES, 0);
+        return speedyGhasts$cakes;
     }
 
     @Override
     public int getSpeedTier() {
-        return SELF.getAttachedOrElse(NBT_SPEED_TIER, 0);
+        return speedyGhasts$speedTier;
     }
 
     @Override
@@ -243,5 +252,34 @@ public class HappyGhastMixin implements HappyGhastExt {
         }
 
         return SPEED_TIERS[cakes - 1][speedTier - 1];
+    }
+
+    /**
+     * Feeds cake to the ghast. The client only reports success.
+     */
+    @Inject(method = "mobInteract", at = @At("HEAD"), cancellable = true)
+    private void speedyHappyGhasts$onInteract(
+            Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir
+    ) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (stack.is(Items.CAKE)) {
+            if (!SELF.level().isClientSide()) {
+                GhastActions.feedCake(player, SELF, stack);
+            }
+            cir.setReturnValue(InteractionResult.SUCCESS);
+        }
+    }
+
+    @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
+    private void speedyHappyGhasts$save(ValueOutput out, CallbackInfo ci) {
+        out.putInt("speedy_happy_ghasts.cakes", speedyGhasts$cakes);
+        out.putInt("speedy_happy_ghasts.speed_tier", speedyGhasts$speedTier);
+    }
+
+    @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
+    private void speedyHappyGhasts$load(ValueInput in, CallbackInfo ci) {
+        speedyGhasts$cakes = Math.clamp(in.getIntOr("speedy_happy_ghasts.cakes", 0), 0, SPEED_TIERS.length);
+        speedyGhasts$speedTier = speedyGhasts$cakes == 0 ? 0
+                : Math.clamp(in.getIntOr("speedy_happy_ghasts.speed_tier", 0), 0, SPEED_TIERS[speedyGhasts$cakes - 1].length);
     }
 }
