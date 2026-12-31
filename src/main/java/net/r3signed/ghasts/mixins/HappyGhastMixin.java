@@ -20,7 +20,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-import net.r3signed.ghasts.GhastActions;
+import net.r3signed.ghasts.HappyGhastActions;
 import net.r3signed.ghasts.SpeedyHappyGhasts;
 import net.r3signed.ghasts.mc.extensions.HappyGhastExt;
 import org.spongepowered.asm.mixin.Mixin;
@@ -52,23 +52,16 @@ public class HappyGhastMixin implements HappyGhastExt {
             { 1.50F, 2.30F, 3.00F },
     };
 
-    @Inject(
-            method = "<init>",
-            at = @At("TAIL")
-    )
+    @Inject(method = "<init>", at = @At("TAIL"))
     private void speedyHappyGhasts$afterInit(EntityType<? extends HappyGhast> type, Level level, CallbackInfo ci) {
         SELF = (HappyGhast) (Object) this;
     }
 
     /**
      * Resets the speed whenever nobody holding a Warped Fungus on a Stick is
-     * driving. Covers dismounting, switching, dropping or moving the stick,
-     * and stale speed loaded from disk.
+     * driving.
      */
-    @Inject(
-            method = "tick",
-            at = @At("TAIL")
-    )
+    @Inject(method = "tick", at = @At("TAIL"))
     private void speedyHappyGhasts$onTick(CallbackInfo ci) {
         if (!SELF.level().isClientSide() && getSpeedTier() > 0 && !isDrivenWithStick()) {
             removeSpeed();
@@ -111,7 +104,6 @@ public class HappyGhastMixin implements HappyGhastExt {
 
     @Unique
     private static SoundEvent speedChangeSound() {
-        // Looked up by ID because the SoundEvents field changed type in 26.4
         return BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace("entity.breeze.wind_burst"));
     }
 
@@ -255,17 +247,16 @@ public class HappyGhastMixin implements HappyGhastExt {
     }
 
     /**
-     * Feeds cake to the ghast. The client only reports success.
+     * Feeds cake to the ghast.
      */
     @Inject(method = "mobInteract", at = @At("HEAD"), cancellable = true)
-    private void speedyHappyGhasts$onInteract(
-            Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir
-    ) {
+    private void speedyHappyGhasts$onInteract(Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir) {
         ItemStack stack = player.getItemInHand(hand);
         if (stack.is(Items.CAKE)) {
             if (!SELF.level().isClientSide()) {
-                GhastActions.feedCake(player, SELF, stack);
+                HappyGhastActions.feedCake(player, SELF, stack);
             }
+
             cir.setReturnValue(InteractionResult.SUCCESS);
         }
     }
@@ -279,7 +270,8 @@ public class HappyGhastMixin implements HappyGhastExt {
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
     private void speedyHappyGhasts$load(ValueInput in, CallbackInfo ci) {
         speedyGhasts$cakes = Math.clamp(in.getIntOr("speedy_happy_ghasts.cakes", 0), 0, SPEED_TIERS.length);
-        speedyGhasts$speedTier = speedyGhasts$cakes == 0 ? 0
-                : Math.clamp(in.getIntOr("speedy_happy_ghasts.speed_tier", 0), 0, SPEED_TIERS[speedyGhasts$cakes - 1].length);
+        speedyGhasts$speedTier = speedyGhasts$cakes == 0
+        ? 0
+        : Math.clamp(in.getIntOr("speedy_happy_ghasts.speed_tier", 0), 0, SPEED_TIERS[speedyGhasts$cakes - 1].length);
     }
 }

@@ -6,9 +6,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.r3signed.ghasts.mc.extensions.HappyGhastExt;
 
-/** Loader-independent handling of player actions. Server side only. */
-public final class GhastActions {
-	private GhastActions() {}
+public final class HappyGhastActions {
+	private HappyGhastActions() {}
 
 	public static void useStick(Player player, HappyGhast ghast) {
 		HappyGhastExt ext = (HappyGhastExt) ghast;
@@ -16,6 +15,7 @@ public final class GhastActions {
 			overlay(player, "§cFeed your Happy Ghast some cake first!");
 			return;
 		}
+		
 		ext.cycleSpeed();
 		overlay(player, "§aYour Happy Ghast is now travelling at §e" + ext.getSpeedMultiplier() + "x §aspeed!");
 	}
