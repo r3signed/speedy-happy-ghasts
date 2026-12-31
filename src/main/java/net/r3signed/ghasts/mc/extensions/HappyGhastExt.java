@@ -1,4 +1,4 @@
-package net.r3signed.fabric.ghasts.mc.extensions;
+package net.r3signed.ghasts.mc.extensions;
 
 public interface HappyGhastExt {
     /**

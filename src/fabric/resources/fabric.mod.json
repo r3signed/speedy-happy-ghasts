@@ -8,24 +8,18 @@
 		"r3signed"
 	],
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"homepage": "https://github.com/r3signed/speedy-happy-ghasts",
+		"sources": "https://github.com/r3signed/speedy-happy-ghasts"
 	},
 	"license": "CC0-1.0",
 	"icon": "assets/speedy-happy-ghasts/icon.png",
 	"environment": "*",
-	"entrypoints": {
-		"main": [
-			"net.r3signed.fabric.ghasts.SpeedyHappyGhasts"
-		]
-	},
 	"mixins": [
-      "speedy-happy-ghasts.mixins.json"
+		"speedy-happy-ghasts.mixins.json"
 	],
 	"depends": {
 		"fabricloader": ">=0.19.2",
-		"minecraft": "~26.1.2",
-		"java": ">=25",
-		"fabric-api": "*"
+		"minecraft": "${mc}",
+		"java": ">=${java}"
 	}
 }
